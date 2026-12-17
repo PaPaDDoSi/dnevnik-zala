@@ -442,7 +442,7 @@ function renderProgram(){
  <li>Ног в записях нет совсем — добавил день ног. Не нужен — сними галочку выше.</li></ul></div>
  ${['back','chest','legs'].map(d=>`<div class="card"><h3 style="color:${DAYS[d].c}">${DAYS[d].t}</h3><div class="pd sm mut" style="border:0"><span>Упражнение</span><span>Подх.</span><span>Повторы</span><span></span></div>${prog.days[d].map((e,i)=>`<div class="pd"><span>${esc(e[0])}</span><input inputmode="numeric" data-p="${d}" data-i="${i}" data-f="1" value="${e[1]}" aria-label="Подходов"><span class="row" style="gap:2px;flex-wrap:nowrap"><input inputmode="numeric" data-p="${d}" data-i="${i}" data-f="2" value="${e[2]}" aria-label="От">–<input inputmode="numeric" data-p="${d}" data-i="${i}" data-f="3" value="${e[3]}" aria-label="До"></span><button class="x" data-a="pdel" data-d="${d}" data-i="${i}" aria-label="Убрать">✕</button></div>`).join('')}
  <div class="row" style="margin-top:8px"><select class="t" id="pa-${d}" style="flex:1"><option value="">Добавить упражнение…</option>${Object.keys(LIB).map(n=>`<option>${esc(n)}</option>`).join('')}</select><button class="btn sm" data-a="padd" data-d="${d}">Добавить</button></div></div>`).join('')}
- <div class="card"><h3>Резервная копия</h3><p class="sm mut" style="margin:6px 0 10px">Скопируй и сохрани себе в заметки. Чтобы восстановить — вставь в поле ниже.</p><div class="row"><button class="btn" data-a="copyall">Скопировать все данные</button><button class="btn ghost" data-a="reset" data-q="Сбросить программу?">Вернуть программу по умолчанию</button></div><textarea class="t" id="imp" placeholder="Вставь сюда копию" style="margin-top:10px"></textarea><button class="btn sm" data-a="import" style="margin-top:6px">Восстановить из копии</button></div>`;
+ <div class="card"><h3>Резервная копия</h3><p class="sm mut" style="margin:6px 0 10px">Скопируй и сохрани себе в заметки. Чтобы перенести — вставь в поле ниже: тренировки добавятся к тем, что уже есть, ничего не сотрётся.</p><div class="row"><button class="btn" data-a="copyall">Скопировать все данные</button><button class="btn ghost" data-a="reset" data-q="Сбросить программу?">Вернуть программу по умолчанию</button></div><textarea class="t" id="imp" placeholder="Вставь сюда копию" style="margin-top:10px"></textarea><button class="btn sm" data-a="import" style="margin-top:6px">Добавить из копии</button></div>`;
 }
 
 /* ---------- таймер ---------- */
@@ -490,12 +490,13 @@ const A={
  csel:b=>{sel=b.dataset.n;renderProgress();scrollTo({top:$('#v-progress').offsetTop-60})},
  pdel:b=>{prog.days[b.dataset.d].splice(+b.dataset.i,1);saveProg();renderProgram()},
  padd:b=>{const d=b.dataset.d,n=$('#pa-'+d).value;if(!n)return;const t=typeOf(n);prog.days[d].push([n,3,t=='bw'?5:8,t=='bw'?15:12]);saveProg();renderProgram()},
- copyall:()=>copy(JSON.stringify({gymlog:1,workouts:all(),program:prog})),
+ copyall:()=>copy(JSON.stringify({gymlog:1,workouts:all(),program:prog,draft})),
  reset:b=>{if(!sure(b))return;prog=JSON.parse(JSON.stringify(DEF));saveProg();render()},
  import:()=>{try{const o=JSON.parse($('#imp').value);if(!o.gymlog||!Array.isArray(o.workouts))throw 0;const ids=new Set(o.workouts.map(w=>String(w.id)));
-  for(const w of o.workouts){const c={id:String(w.id),date:String(w.date).slice(0,10),day:DAYS[w.day]?w.day:'other',note:String(w.note||''),ts:+w.ts||0,ex:(w.ex||[]).map(e=>({n:String(e.n),note:String(e.note||''),sets:(e.sets||[]).map(s=>({w:+s.w||0,r:+s.r||0}))}))};put(c)}
-  for(const w of all())if(!ids.has(w.id))put({id:w.id,deleted:true});
-  if(o.program&&o.program.days){prog={...JSON.parse(JSON.stringify(DEF)),...o.program};saveProg()}toast('Восстановлено');render()}catch(e){toast('Не похоже на копию из этого дневника')}}
+  const sig=w=>JSON.stringify([w.date,w.day,w.ex.map(e=>[e.n,e.sets.map(s=>[+s.w,+s.r])])]);const have=new Map(all().map(w=>[w.id,sig(w)]));let n=0;
+  for(const w of o.workouts){if(!w||!w.id||!w.date)continue;const c={id:String(w.id),date:String(w.date).slice(0,10),day:DAYS[w.day]?w.day:'other',note:String(w.note||''),ts:+w.ts||0,ex:(w.ex||[]).map(e=>({n:String(e.n),note:String(e.note||''),sets:(e.sets||[]).map(s=>({w:+s.w||0,r:+s.r||0}))}))};c.ex=c.ex.filter(e=>e.sets.length);if(!c.ex.length||have.get(c.id)===sig(c))continue;put(c);n++}
+  const dr=o.draft;if(dr&&Array.isArray(dr.ex)&&dr.date&&!draft){draft=dr;draft.id='d'+Date.now();saveDraft()}
+  $('#imp').value='';toast(n?'Добавлено тренировок: '+n+(dr&&draft?' + незаконченная':''):(dr&&draft?'Перенесена незаконченная тренировка':'Новых тренировок в копии нет'));render()}catch(e){toast('Не похоже на копию из этого дневника')}}
 };
 function confirmLose(){toast('Сначала сохрани или отмени текущую тренировку');return false}
 A.errdraft=()=>{draft=null;saveDraft();$('#err').hidden=true;render()};
